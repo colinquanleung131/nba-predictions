@@ -1,0 +1,5 @@
+streamlit>=1.40
+nba_api>=1.5
+scikit-learn>=1.4
+pandas>=2.2
+numpy>=1.26
