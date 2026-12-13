@@ -1,8 +1,9 @@
 # NBA Player Prop Predictions
 
-A Streamlit website for two models:
+A Streamlit website for three models:
 
 - **Rebounds (detailed model)**: `complex_rebounds.py`
+- **Assists (detailed model)**: `complex_assists.py` (main input: assists the opponent allows)
 - **Rebounds, assists & steals**: `simple_assists_steals_rebounds.py`
 
 Pick a home team, an away team, a game date and any players who are OUT (comma-separated, last names OK),

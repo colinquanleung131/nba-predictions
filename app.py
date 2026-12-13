@@ -5,7 +5,7 @@ Run locally:
     pip install -r requirements.txt
     streamlit run app.py
 
-It reuses the logic in complex_rebounds.py and simple_assists_steals_rebounds.py unchanged.
+It reuses the logic in complex_rebounds.py, complex_assists.py and simple_assists_steals_rebounds.py.
 The prompts from the terminal versions (home team, away team, game date, players OUT)
 become form fields, and the printed tables become sortable tables on the page.
 
@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import complex_assists as ca
 import complex_rebounds as cr
 import simple_assists_steals_rebounds as sp
 
@@ -116,6 +117,14 @@ def load_props_model(_version):
     return predictor, log.getvalue(), player_logs["GAME_DATE"].max()
 
 
+@st.cache_resource(show_spinner=False)
+def load_assist_model(_version):
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        bundle = ca.build_model(refresh=False, show_importance=True)
+    return bundle.predictor, bundle.model_name, log.getvalue(), bundle.last_date
+
+
 def refresh_data():
     LIVE["on"] = True
     log = io.StringIO()
@@ -184,6 +193,63 @@ def show_rebound_team(data, team, label, game_date, excluded):
                  column_config={"Predicted REB": pred_column("Predicted REB", table["Predicted REB"])})
 
 
+def show_assist_team(data, team, label, game_date, excluded):
+    W, S = ca.TEAM_WINDOW, ca.SHORT_WINDOW
+    t = data[data["TEAM_NAME"] == team].sort_values(["AST_PRED", "MIN_L10"], ascending=False,
+                                                    na_position="last")
+    r = t.iloc[0]
+    stale = (game_date - t["LAST_GAME"]).dt.days > ca.INACTIVE_DAYS
+    note = np.where(t["LAST_GAME"].isna(), "no games", np.where(stale, "inactive?", ""))
+    table = pd.DataFrame({
+        "Player": t["PLAYER_NAME"].values,
+        "Pos": t["POSITION"].fillna("").values,
+        "GP": t["GP_PRIOR"].astype(int).values,
+        "Last game": t["LAST_GAME"].dt.strftime("%Y-%m-%d").fillna("-").values,
+        "MIN L10": t["MIN_L10"].round(1).values,
+        "Predicted AST": t["AST_PRED"].round(1).values,
+        "AST L5": t["AST_L5"].round(1).values,
+        "AST L10": t["AST_L10"].round(1).values,
+        "AST season": t["AST_SZN"].round(1).values,
+        "AST%": [fmt_pct(x) for x in t["AST_PCT_L20"]],
+        "USG%": [fmt_pct(x) for x in t["USG_L20"]],
+        "Team AST share": [fmt_pct(x) for x in t["AST_SHARE_L10"]],
+        "Opp AST allowed to pos": t[f"OPP_AST_ALLOWED_POS_L{W}"].round(1).values,
+        "Note": note,
+    })
+    lg = r["TM_LG_AST"]
+    vs = r[f"OPP_AST_ALLOWED_L{W}"] - lg if pd.notna(lg) else np.nan
+
+    st.subheader(f"{label}: {team}")
+    c = st.columns(4)
+    c[0].metric(f"Opponent AST allowed (last {W})", f"{r[f'OPP_AST_ALLOWED_L{W}']:.1f}",
+                delta=None if pd.isna(vs) else f"{vs:+.1f} vs league avg", delta_color="off")
+    c[1].metric("Predicted team assists", f"{t['AST_PRED'].sum():.1f}")
+    c[2].metric(f"Team AST (last {W})", f"{r[f'TM_AST_L{W}']:.1f}")
+    c[3].metric("Expected possessions", f"{r['EXP_POSS']:.1f}")
+    st.caption(
+        f"Opponent allows: {r[f'OPP_AST_ALLOWED_L{S}']:.1f} AST last {S} · "
+        f"{r[f'OPP_AST_ALLOWED_PER100_L{W}']:.1f} per 100 poss · "
+        f"{fmt_pct(r[f'OPP_AST_RATE_ALLOWED_L{W}'])} of makes assisted · "
+        f"to G {r[f'OPP_AST_ALLOWED_G_L{W}']:.1f} / F {r[f'OPP_AST_ALLOWED_F_L{W}']:.1f} / "
+        f"C {r[f'OPP_AST_ALLOWED_C_L{W}']:.1f} · "
+        f"Tonight's expected team AST (pace-adjusted): {r['EXP_TEAM_AST_PACE']:.1f}")
+    rest = []
+    if r["TM_B2B"] == 1:
+        rest.append(f"{team} on a back-to-back")
+    if r["OPP_B2B"] == 1:
+        rest.append("opponent on a back-to-back")
+    out = [n for tm, n in excluded if tm == team]
+    if out:
+        st.caption(f"OUT: {', '.join(out)} · missing assists {r['MISSING_AST']:.1f} per game "
+                   f"({fmt_pct(r['MISSING_AST_SHARE'])} of the rotation's assists, redistributed to teammates)")
+    if r["OPP_MISSING_MIN"] > 0:
+        rest.append(f"opponent missing {r['OPP_MISSING_MIN']:.0f} regular minutes")
+    if rest:
+        st.caption(" · ".join(rest))
+    st.dataframe(table, hide_index=True, width="stretch",
+                 column_config={"Predicted AST": pred_column("Predicted AST", table["Predicted AST"])})
+
+
 def show_props_team(preds, team, label):
     t = preds[preds["TEAM_NAME"] == team].sort_values("MIN_L10", ascending=False, na_position="last")
     table = pd.DataFrame({
@@ -232,8 +298,9 @@ with st.sidebar:
     st.header("Settings")
     model_choice = st.radio(
         "Prediction model",
-        ["Rebounds (detailed model)", "Rebounds, assists & steals"],
-        help="Detailed model = complex_rebounds.py. The second = simple_assists_steals_rebounds.py.")
+        ["Rebounds (detailed model)", "Assists (detailed model)", "Rebounds, assists & steals"],
+        help="Rebounds = complex_rebounds.py. Assists = complex_assists.py. "
+             "The last = simple_assists_steals_rebounds.py.")
     live_rosters = st.toggle(
         "Fetch live rosters from stats.nba.com", value=False,
         help="Off: rosters come from who played for each team most recently in the saved data. "
@@ -249,9 +316,12 @@ with st.sidebar:
 
 version = data_version()
 detailed = model_choice.startswith("Rebounds (detailed")
+assists = model_choice.startswith("Assists")
 with st.spinner("Training the model on 2025-26 and 2026-27 games (first load takes a minute or two)..."):
     if detailed:
         predictor, model_name, train_log, last_date = load_rebound_model(version)
+    elif assists:
+        predictor, model_name, train_log, last_date = load_assist_model(version)
     else:
         predictor, train_log, last_date = load_props_model(version)
         model_name = "best of Ridge / Poisson GLM / gradient boosting per stat"
@@ -278,7 +348,7 @@ if submitted:
         predictor._roster_cache.clear()
     try:
         with st.spinner("Pulling rosters and predicting..."), contextlib.redirect_stdout(io.StringIO()):
-            if detailed:
+            if detailed or assists:
                 data_pred, excluded, unmatched = predictor.predict(home, away, game_ts, split_out(out_text))
             else:
                 excluded, unmatched = resolve_out_names(predictor, [home, away], split_out(out_text))
@@ -297,6 +367,11 @@ if submitted:
             show_rebound_team(data_pred, home, "HOME", game_ts, excluded)
         with away_tab:
             show_rebound_team(data_pred, away, "AWAY", game_ts, excluded)
+    elif assists:
+        with home_tab:
+            show_assist_team(data_pred, home, "HOME", game_ts, excluded)
+        with away_tab:
+            show_assist_team(data_pred, away, "AWAY", game_ts, excluded)
     else:
         with home_tab:
             show_props_team(preds, home, "HOME")
@@ -312,7 +387,20 @@ if submitted:
 - **MIN L10**: average minutes over the last 10 games. **L5 / L10 / season**: actual averages, for comparison.
 - **REB%**: share of available rebounds the player grabs while on the floor (last 20 games).
 - **REB allowed**: rebounds the team gives up per game. A high number on the opponent boosts your players.
-- In the detailed model, players marked OUT are counted as missing teammates, so their rebounds are redistributed.
+- In the detailed models, players marked OUT are counted as missing teammates, so their rebounds / assists
+  are redistributed.
+""")
+        if assists:
+            st.markdown(f"""
+**Assists model**
+- **Opponent AST allowed** is the main matchup input: assists the opponent gives up per game over its last
+  {ca.TEAM_WINDOW} games (also last {ca.SHORT_WINDOW}, per 100 possessions, share of makes assisted, and by position).
+- **Opp AST allowed to pos**: assists the opponent allows per game to the player's position group.
+- **AST%**: share of teammates' made shots the player assisted while on the floor (last 20 games).
+- **USG%**: share of team possessions the player uses while on the floor. **Team AST share**: share of team assists (last 10).
+- **Missing assists**: season assists of regulars marked OUT (or not playing); the model hands their share to
+  the remaining players, weighted by each player's playmaking role. Missing players on the opponent help too.
+- Pace, rest days and back-to-backs for both teams, and home/away are also model inputs.
 """)
 
 with st.expander("Model details"):
