@@ -25,7 +25,4 @@ To update the site, run `python complex_rebounds.py --refresh` on your computer 
 in the local app), then commit and push the new `nba_cache/*.pkl` files.
 
 ## Deploy on Streamlit Community Cloud
-
-1. Push this folder to a GitHub repo.
-2. Go to https://share.streamlit.io and sign in with GitHub.
-3. Click **Create app**, choose the repo, branch `main`, main file `app.py`, then **Deploy**.
+https://nba-predictions-b5bgcsrowbwfvtc6ezwlha.streamlit.app/
