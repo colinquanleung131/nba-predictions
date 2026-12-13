@@ -391,7 +391,7 @@ def train(train_df, features, show_importance=True):
     print(f"Model selection: train {len(tr):,} rows (through {cutoff.date()}), test {len(te):,} later rows")
 
     rows, preds = [], {}
-    for name, col in [("Baseline: last-10 avg", "AST_L10"), ("Baseline: season avg", "AST_SZN"),
+    for name, col in [("Baseline: last-3 avg", "AST_L3"), ("Baseline: last-10 avg", "AST_L10"), ("Baseline: season avg", "AST_SZN"),
                       ("Baseline: formula (share x expected team AST)", "FORMULA_AST_ADJ")]:
         p = te[col].fillna(te["AST_L10"]).fillna(tr["AST"].mean())
         rows.append({"Model": name, **metrics(te["AST"], p)})
@@ -559,7 +559,7 @@ def main():
         r = t.iloc[0]
         print(f"\n{team}: predicted AST {t['AST_PRED'].sum():.1f} | opponent allows {r[f'OPP_AST_ALLOWED_L{W}']:.1f}"
               f" AST/g (last {W}) | expected team AST {r['EXP_TEAM_AST_PACE']:.1f}")
-        print(t[["PLAYER_NAME", "MIN_L10", "AST_PRED", "AST_L10", "AST_SZN"]].round(1).to_string(index=False))
+        print(t[["PLAYER_NAME", "MIN_L3", "AST_PRED", "AST_L3", "AST_SZN"]].round(1).to_string(index=False))
 
 
 if __name__ == "__main__":

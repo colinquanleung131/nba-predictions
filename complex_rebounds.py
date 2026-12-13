@@ -530,7 +530,7 @@ def train(train_df, features, show_importance=True):
           f"test {len(te):,} later rows")
 
     rows, preds = [], {}
-    for name, col in [("Baseline: last-10 avg", "REB_L10"), ("Baseline: season avg", "REB_SZN")]:
+    for name, col in [("Baseline: last-3 avg", "REB_L3"), ("Baseline: last-10 avg", "REB_L10"), ("Baseline: season avg", "REB_SZN")]:
         p = te[col].fillna(te["REB_L10"]).fillna(tr["REB"].mean())
         rows.append({"Model": name, **metrics(te["REB"], p)})
 
@@ -670,7 +670,7 @@ def fmt_pct(x):
 
 def print_team(data, team, label, game_date, excluded):
     W = TEAM_WINDOW
-    t = data[data["TEAM_NAME"] == team].sort_values(["REB_PRED", "MIN_L10"], ascending=False,
+    t = data[data["TEAM_NAME"] == team].sort_values(["REB_PRED", "MIN_L3"], ascending=False,
                                                      na_position="last")
     r = t.iloc[0]
     stale = (game_date - t["LAST_GAME"]).dt.days > INACTIVE_DAYS
@@ -681,10 +681,10 @@ def print_team(data, team, label, game_date, excluded):
         "Ht": t["HEIGHT"].fillna("").values,
         "GP": t["GP_PRIOR"].astype(int).values,
         "Last game": t["LAST_GAME"].dt.strftime("%Y-%m-%d").fillna("-").values,
-        "MIN L10": t["MIN_L10"].round(1).values,
+        "MIN L3": t["MIN_L3"].round(1).values,
         "REB PRED": t["REB_PRED"].round(1).values,
-        "| L5": t["REB_L5"].round(1).values,
-        "L10": t["REB_L10"].round(1).values,
+        "| L3": t["REB_L3"].round(1).values,
+        "L5": t["REB_L5"].round(1).values,
         "Season": t["REB_SZN"].round(1).values,
         "REB%": [fmt_pct(x) for x in t["REB_PCT_L20"]],
         "Note": note,
@@ -714,9 +714,9 @@ def print_legend():
  GP          Games of history the model has for the player (both seasons, any team).
  Last game   Player's most recent game. Note says "inactive?" if it is more than {INACTIVE_DAYS} days old:
              the player may be injured. Rerun and exclude them so teammates get their rebounds.
- MIN L10     Average minutes over the last 10 games.
+ MIN L3      Average minutes over the last 3 games.
  REB PRED    PREDICTED REBOUNDS for this game. Rows are sorted by this.
- | L5 / L10  Actual rebounds per game over the last 5 / 10 games, for comparison.
+ | L3 / L5   Actual rebounds per game over the last 3 / 5 games, for comparison.
  Season      Actual rebounds per game this season.
  REB%        Share of available rebounds the player grabs while on the floor (last 20 games).
 

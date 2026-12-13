@@ -156,7 +156,7 @@ def pred_column(label, values):
 
 def show_rebound_team(data, team, label, game_date, excluded):
     W = cr.TEAM_WINDOW
-    t = data[data["TEAM_NAME"] == team].sort_values(["REB_PRED", "MIN_L10"], ascending=False,
+    t = data[data["TEAM_NAME"] == team].sort_values(["REB_PRED", "MIN_L3"], ascending=False,
                                                     na_position="last")
     r = t.iloc[0]
     stale = (game_date - t["LAST_GAME"]).dt.days > cr.INACTIVE_DAYS
@@ -167,10 +167,10 @@ def show_rebound_team(data, team, label, game_date, excluded):
         "Ht": t["HEIGHT"].fillna("").values,
         "GP": t["GP_PRIOR"].astype(int).values,
         "Last game": t["LAST_GAME"].dt.strftime("%Y-%m-%d").fillna("-").values,
-        "MIN L10": t["MIN_L10"].round(1).values,
+        "MIN L3": t["MIN_L3"].round(1).values,
         "Predicted REB": t["REB_PRED"].round(1).values,
+        "REB L3": t["REB_L3"].round(1).values,
         "REB L5": t["REB_L5"].round(1).values,
-        "REB L10": t["REB_L10"].round(1).values,
         "REB season": t["REB_SZN"].round(1).values,
         "REB%": [fmt_pct(x) for x in t["REB_PCT_L20"]],
         "Note": note,
@@ -195,7 +195,7 @@ def show_rebound_team(data, team, label, game_date, excluded):
 
 def show_assist_team(data, team, label, game_date, excluded):
     W, S = ca.TEAM_WINDOW, ca.SHORT_WINDOW
-    t = data[data["TEAM_NAME"] == team].sort_values(["AST_PRED", "MIN_L10"], ascending=False,
+    t = data[data["TEAM_NAME"] == team].sort_values(["AST_PRED", "MIN_L3"], ascending=False,
                                                     na_position="last")
     r = t.iloc[0]
     stale = (game_date - t["LAST_GAME"]).dt.days > ca.INACTIVE_DAYS
@@ -205,10 +205,10 @@ def show_assist_team(data, team, label, game_date, excluded):
         "Pos": t["POSITION"].fillna("").values,
         "GP": t["GP_PRIOR"].astype(int).values,
         "Last game": t["LAST_GAME"].dt.strftime("%Y-%m-%d").fillna("-").values,
-        "MIN L10": t["MIN_L10"].round(1).values,
+        "MIN L3": t["MIN_L3"].round(1).values,
         "Predicted AST": t["AST_PRED"].round(1).values,
+        "AST L3": t["AST_L3"].round(1).values,
         "AST L5": t["AST_L5"].round(1).values,
-        "AST L10": t["AST_L10"].round(1).values,
         "AST season": t["AST_SZN"].round(1).values,
         "AST%": [fmt_pct(x) for x in t["AST_PCT_L20"]],
         "USG%": [fmt_pct(x) for x in t["USG_L20"]],
@@ -384,7 +384,7 @@ if submitted:
 - **GP**: games of history the model has for the player. Players with fewer than {cr.MIN_PRIOR_GAMES} games get no prediction.
 - **Last game**: the player's most recent game. *inactive?* means it was more than {cr.INACTIVE_DAYS} days ago;
   the player may be hurt, so add them to Players OUT and predict again.
-- **MIN L10**: average minutes over the last 10 games. **L5 / L10 / season**: actual averages, for comparison.
+- **MIN L3**: average minutes over the last 3 games (MIN L10 in the rebounds, assists & steals model). **L3 / L5 / season**: actual averages, for comparison.
 - **REB%**: share of available rebounds the player grabs while on the floor (last 20 games).
 - **REB allowed**: rebounds the team gives up per game. A high number on the opponent boosts your players.
 - In the detailed models, players marked OUT are counted as missing teammates, so their rebounds / assists
